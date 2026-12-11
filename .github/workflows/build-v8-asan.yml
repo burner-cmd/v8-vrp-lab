@@ -65,12 +65,13 @@ jobs:
           }
 
           template("vrp_libfuzzer_target") {
+            fuzz_target = target_name
             not_needed(invoker, "*")
-            v8_executable("v8_libfuzzer_${target_name}") {
+            v8_executable("v8_libfuzzer_${fuzz_target}") {
               testonly = true
               sources = [ "test/fuzzer/vrp_libfuzzer_stub.cc" ]
               deps = [
-                ":${target_name}",
+                ":${fuzz_target}",
                 ":fuzzer_support",
               ]
               configs = [
