@@ -90,6 +90,23 @@ jobs:
           }
           GN
 
+      - name: Provide libFuzzer runtime
+        run: |
+          cd "$RUNNER_TEMP/v8"
+          RES_DIR=$(dirname "$(find third_party/llvm-build -name 'libclang_rt.builtins*.a' | head -1)")
+          echo "resource dir: $RES_DIR"
+          ls "$RES_DIR" | head
+          if [ ! -f "$RES_DIR/libclang_rt.fuzzer.a" ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq clang || true
+            F=$(find /usr/lib/llvm-* /usr/lib/clang -name 'libclang_rt.fuzzer-x86_64.a' 2>/dev/null | head -1)
+            echo "found fuzzer runtime: $F"
+            test -n "$F"
+            cp "$F" "$RES_DIR/libclang_rt.fuzzer.a"
+            N=$(dirname "$F")/libclang_rt.fuzzer_no_main-x86_64.a
+            [ -f "$N" ] && cp "$N" "$RES_DIR/libclang_rt.fuzzer_no_main.a" || true
+          fi
+
       - name: Configure (gn)
         run: |
           cd "$RUNNER_TEMP/v8"
