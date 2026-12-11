@@ -79,12 +79,12 @@ jobs:
             }
           }
 
-          vrp_libfuzzer_target("json_fuzzer")
-          vrp_libfuzzer_target("regexp_fuzzer")
-          vrp_libfuzzer_target("parser_fuzzer")
+          vrp_libfuzzer_target("json_fuzzer") {}
+          vrp_libfuzzer_target("regexp_fuzzer") {}
+          vrp_libfuzzer_target("parser_fuzzer") {}
           if (v8_enable_webassembly && v8_wasm_random_fuzzers) {
-            vrp_libfuzzer_target("wasm_compile_fuzzer")
-            vrp_libfuzzer_target("wasm_code_fuzzer")
+            vrp_libfuzzer_target("wasm_compile_fuzzer") {}
+            vrp_libfuzzer_target("wasm_code_fuzzer") {}
           }
           GN
 
