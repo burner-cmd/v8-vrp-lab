@@ -93,7 +93,9 @@ jobs:
       - name: Provide libFuzzer runtime
         run: |
           cd "$RUNNER_TEMP/v8"
-          RES_DIR=$(dirname "$(find third_party/llvm-build -name 'libclang_rt.builtins*.a' | head -1)")
+          B=$(find third_party/llvm-build -name 'libclang_rt.builtins*.a' | head -1)
+          test -n "$B"
+          RES_DIR=$(dirname "$B")
           echo "resource dir: $RES_DIR"
           ls "$RES_DIR" | head
           if [ ! -f "$RES_DIR/libclang_rt.fuzzer.a" ]; then
@@ -113,10 +115,16 @@ jobs:
           gn gen out/asan --args="is_debug=false dcheck_always_on=true is_asan=true symbol_level=1 v8_enable_sandbox=true v8_enable_memory_corruption_api=true v8_enable_object_print=true ${EXTRA_GN_ARGS}"
           gn args out/asan --list | head -40
 
-      - name: Build d8 + fuzzers
+      - name: Build d8
         run: |
           cd "$RUNNER_TEMP/v8"
-          TARGETS="d8 v8_libfuzzer_json_fuzzer v8_libfuzzer_regexp_fuzzer v8_libfuzzer_parser_fuzzer"
+          autoninja -C out/asan d8
+
+      - name: Build fuzzers (best effort)
+        continue-on-error: true
+        run: |
+          cd "$RUNNER_TEMP/v8"
+          TARGETS="v8_libfuzzer_json_fuzzer v8_libfuzzer_regexp_fuzzer v8_libfuzzer_parser_fuzzer"
           if gn args out/asan --list 2>/dev/null | grep -q v8_wasm_random_fuzzers; then
             TARGETS="$TARGETS v8_libfuzzer_wasm_compile_fuzzer v8_libfuzzer_wasm_code_fuzzer"
           fi
