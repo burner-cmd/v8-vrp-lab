@@ -93,23 +93,25 @@ jobs:
       - name: Configure (gn)
         run: |
           cd "$RUNNER_TEMP/v8"
-          gn gen out/asan --args="is_debug=false dcheck_always_on=true is_asan=true symbol_level=1 v8_enable_sandbox=true v8_enable_object_print=true ${EXTRA_GN_ARGS}"
+          gn gen out/asan --args="is_debug=false dcheck_always_on=true is_asan=true symbol_level=1 v8_enable_sandbox=true v8_enable_memory_corruption_api=true v8_enable_object_print=true ${EXTRA_GN_ARGS}"
           gn args out/asan --list | head -40
 
       - name: Build d8 + fuzzers
         run: |
           cd "$RUNNER_TEMP/v8"
-          TARGETS="d8 v8_libfuzzer_json v8_libfuzzer_regexp v8_libfuzzer_parser"
+          TARGETS="d8 v8_libfuzzer_json_fuzzer v8_libfuzzer_regexp_fuzzer v8_libfuzzer_parser_fuzzer"
           if gn args out/asan --list 2>/dev/null | grep -q v8_wasm_random_fuzzers; then
-            TARGETS="$TARGETS v8_libfuzzer_wasm_compile v8_libfuzzer_wasm_code"
+            TARGETS="$TARGETS v8_libfuzzer_wasm_compile_fuzzer v8_libfuzzer_wasm_code_fuzzer"
           fi
           autoninja -C out/asan $TARGETS
 
       - name: Package build
         run: |
           cd "$RUNNER_TEMP/v8/out/asan"
-          FILES="d8 icudtl.dat snapshot_blob.bin v8_build_config.json"
-          for f in v8_libfuzzer_*; do [ -f "$f" ] && FILES="$FILES $f"; done
+          FILES="d8 v8_build_config.json"
+          for f in icudtl.dat snapshot_blob.bin v8_libfuzzer_*; do
+            [ -f "$f" ] && FILES="$FILES $f"
+          done
           tar -czf "$RUNNER_TEMP/v8-asan.tar.gz" $FILES
           ls -lh "$RUNNER_TEMP/v8-asan.tar.gz"
           sha256sum "$RUNNER_TEMP/v8-asan.tar.gz"

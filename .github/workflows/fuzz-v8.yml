@@ -76,7 +76,7 @@ jobs:
           if [ -d seeds/${{ matrix.fuzzer }} ]; then
             cp -n seeds/${{ matrix.fuzzer }}/* corpus/${{ matrix.fuzzer }}/ 2>/dev/null || true
           fi
-          ./build/v8_libfuzzer_${{ matrix.fuzzer }} \
+          ./build/v8_libfuzzer_${{ matrix.fuzzer }}_fuzzer \
             -max_total_time=${{ inputs.max_time }} \
             -artifact_prefix=crashes/${{ matrix.fuzzer }}/ \
             -print_final_stats=1 \
