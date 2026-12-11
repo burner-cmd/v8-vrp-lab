@@ -1,0 +1,97 @@
+name: fuzz-v8
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: "Run id of a build-v8-asan run (artifact source)"
+        required: true
+      artifact_name:
+        description: "Build artifact name"
+        required: true
+        default: "v8-asan-14.6.206"
+      fuzzer:
+        description: "json | regexp | wasm_compile | wasm_code | all"
+        required: true
+        default: "all"
+      max_time:
+        description: "Seconds per shard"
+        required: true
+        default: "18000"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        fuzzer: [json, regexp, wasm_compile, wasm_code]
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Skip unselected fuzzers
+        id: gate
+        run: |
+          if [ "${{ inputs.fuzzer }}" != "all" ] && [ "${{ inputs.fuzzer }}" != "${{ matrix.fuzzer }}" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download build artifact
+        if: steps.gate.outputs.skip == 'false'
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: build
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Unpack build
+        if: steps.gate.outputs.skip == 'false'
+        run: |
+          tar -xzf build/v8-asan.tar.gz -C build
+          chmod +x build/d8 build/v8_simple_*_fuzzer
+          ./build/d8 --version
+
+      - name: Restore corpus
+        if: steps.gate.outputs.skip == 'false'
+        uses: actions/cache/restore@v4
+        with:
+          path: corpus/${{ matrix.fuzzer }}
+          key: corpus-${{ matrix.fuzzer }}-${{ github.run_id }}-${{ matrix.shard }}
+          restore-keys: |
+            corpus-${{ matrix.fuzzer }}-
+
+      - name: Fuzz
+        if: steps.gate.outputs.skip == 'false'
+        run: |
+          mkdir -p corpus/${{ matrix.fuzzer }} crashes/${{ matrix.fuzzer }}
+          ./build/v8_simple_${{ matrix.fuzzer }}_fuzzer \
+            -max_total_time=${{ inputs.max_time }} \
+            -artifact_prefix=crashes/${{ matrix.fuzzer }}/ \
+            -print_final_stats=1 \
+            corpus/${{ matrix.fuzzer }}/
+          echo "exit=$?"
+
+      - name: Save corpus
+        if: always() && steps.gate.outputs.skip == 'false'
+        uses: actions/cache/save@v4
+        with:
+          path: corpus/${{ matrix.fuzzer }}
+          key: corpus-${{ matrix.fuzzer }}-${{ github.run_id }}-${{ matrix.shard }}
+
+      - name: Upload crashes
+        if: always() && steps.gate.outputs.skip == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: crashes-${{ matrix.fuzzer }}-${{ matrix.shard }}-${{ github.run_id }}
+          path: crashes
+          if-no-files-found: ignore
+          retention-days: 90

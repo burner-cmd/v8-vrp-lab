@@ -1,0 +1,13 @@
+# Local source checkouts and build outputs
+src/
+out/
+*.tar.gz
+*.tar.zst
+corpus/
+crashes/
+*.log
+
+# Secrets - never commit
+*_token
+*_token.*
+.env

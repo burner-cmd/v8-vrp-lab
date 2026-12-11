@@ -1,0 +1,75 @@
+name: build-v8-asan
+
+on:
+  workflow_dispatch:
+    inputs:
+      v8_ref:
+        description: "V8 release branch (e.g. 14.6.206)"
+        required: true
+        default: "14.6.206"
+      extra_gn_args:
+        description: "Extra gn args (optional)"
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-v8-asan.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          sudo apt-get clean
+          df -h /
+
+      - name: Set up depot_tools
+        run: |
+          git clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$RUNNER_TEMP/depot_tools"
+          echo "$RUNNER_TEMP/depot_tools" >> "$GITHUB_PATH"
+
+      - name: Fetch V8 ${{ inputs.v8_ref }}
+        run: |
+          cd "$RUNNER_TEMP"
+          fetch --no-history v8
+          cd v8
+          git checkout "${{ inputs.v8_ref }}"
+          gclient sync -D --no-history
+          df -h /
+
+      - name: Configure (gn)
+        run: |
+          cd "$RUNNER_TEMP/v8"
+          gn gen out/asan --args='is_debug=false dcheck_always_on=true is_asan=true symbol_level=1 v8_enable_sandbox=true use_libfuzzer=true v8_enable_object_print=true ${{ inputs.extra_gn_args }}'
+          gn args out/asan --list | head -50
+
+      - name: Build d8 + fuzzers
+        run: |
+          cd "$RUNNER_TEMP/v8"
+          autoninja -C out/asan d8 v8_simple_json_fuzzer v8_simple_regexp_fuzzer v8_simple_wasm_compile_fuzzer v8_simple_wasm_code_fuzzer v8_simple_parser_fuzzer || \
+          autoninja -C out/asan d8 v8_simple_json_fuzzer v8_simple_regexp_fuzzer v8_simple_wasm_compile_fuzzer v8_simple_wasm_code_fuzzer
+
+      - name: Package build
+        run: |
+          cd "$RUNNER_TEMP/v8/out/asan"
+          FILES="d8 icudtl.dat snapshot_blob.bin v8_build_config.json"
+          for f in v8_simple_*_fuzzer; do [ -f "$f" ] && FILES="$FILES $f"; done
+          tar -czf "$RUNNER_TEMP/v8-asan.tar.gz" $FILES
+          ls -lh "$RUNNER_TEMP/v8-asan.tar.gz"
+          sha256sum "$RUNNER_TEMP/v8-asan.tar.gz"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: v8-asan-${{ inputs.v8_ref }}
+          path: ${{ runner.temp }}/v8-asan.tar.gz
+          retention-days: 90
