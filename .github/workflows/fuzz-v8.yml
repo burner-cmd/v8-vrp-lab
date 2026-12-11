@@ -73,6 +73,9 @@ jobs:
         if: steps.gate.outputs.skip == 'false'
         run: |
           mkdir -p corpus/${{ matrix.fuzzer }} crashes/${{ matrix.fuzzer }}
+          if [ -d seeds/${{ matrix.fuzzer }} ]; then
+            cp -n seeds/${{ matrix.fuzzer }}/* corpus/${{ matrix.fuzzer }}/ 2>/dev/null || true
+          fi
           ./build/v8_simple_${{ matrix.fuzzer }}_fuzzer \
             -max_total_time=${{ inputs.max_time }} \
             -artifact_prefix=crashes/${{ matrix.fuzzer }}/ \
