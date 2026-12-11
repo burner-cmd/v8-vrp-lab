@@ -65,6 +65,7 @@ jobs:
           }
 
           template("vrp_libfuzzer_target") {
+            not_needed(invoker, "*")
             v8_executable("v8_libfuzzer_${target_name}") {
               testonly = true
               sources = [ "test/fuzzer/vrp_libfuzzer_stub.cc" ]
