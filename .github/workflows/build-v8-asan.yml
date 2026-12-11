@@ -19,6 +19,10 @@ on:
 permissions:
   contents: read
 
+env:
+  V8_REF: ${{ inputs.v8_ref || '14.6.206' }}
+  EXTRA_GN_ARGS: ${{ inputs.extra_gn_args || '' }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -37,25 +41,25 @@ jobs:
           git clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$RUNNER_TEMP/depot_tools"
           echo "$RUNNER_TEMP/depot_tools" >> "$GITHUB_PATH"
 
-      - name: Fetch V8 ${{ inputs.v8_ref }}
+      - name: Fetch V8 ${{ env.V8_REF }}
         run: |
           cd "$RUNNER_TEMP"
           fetch --no-history v8
           cd v8
-          git checkout "${{ inputs.v8_ref }}"
+          git fetch --depth 1 origin "refs/heads/${V8_REF}"
+          git checkout -B work FETCH_HEAD
           gclient sync -D --no-history
           df -h /
 
       - name: Configure (gn)
         run: |
           cd "$RUNNER_TEMP/v8"
-          gn gen out/asan --args='is_debug=false dcheck_always_on=true is_asan=true symbol_level=1 v8_enable_sandbox=true use_libfuzzer=true v8_enable_object_print=true ${{ inputs.extra_gn_args }}'
+          gn gen out/asan --args="is_debug=false dcheck_always_on=true is_asan=true symbol_level=1 v8_enable_sandbox=true use_libfuzzer=true v8_enable_object_print=true ${EXTRA_GN_ARGS}"
           gn args out/asan --list | head -50
 
       - name: Build d8 + fuzzers
         run: |
           cd "$RUNNER_TEMP/v8"
-          autoninja -C out/asan d8 v8_simple_json_fuzzer v8_simple_regexp_fuzzer v8_simple_wasm_compile_fuzzer v8_simple_wasm_code_fuzzer v8_simple_parser_fuzzer || \
           autoninja -C out/asan d8 v8_simple_json_fuzzer v8_simple_regexp_fuzzer v8_simple_wasm_compile_fuzzer v8_simple_wasm_code_fuzzer
 
       - name: Package build
@@ -70,6 +74,6 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: v8-asan-${{ inputs.v8_ref }}
+          name: v8-asan-${{ env.V8_REF }}
           path: ${{ runner.temp }}/v8-asan.tar.gz
           retention-days: 90
