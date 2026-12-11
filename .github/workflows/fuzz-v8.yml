@@ -57,7 +57,7 @@ jobs:
         if: steps.gate.outputs.skip == 'false'
         run: |
           tar -xzf build/v8-asan.tar.gz -C build
-          chmod +x build/d8 build/v8_simple_*_fuzzer
+          chmod +x build/d8 build/v8_libfuzzer_*
           ./build/d8 --version
 
       - name: Restore corpus
@@ -76,7 +76,7 @@ jobs:
           if [ -d seeds/${{ matrix.fuzzer }} ]; then
             cp -n seeds/${{ matrix.fuzzer }}/* corpus/${{ matrix.fuzzer }}/ 2>/dev/null || true
           fi
-          ./build/v8_simple_${{ matrix.fuzzer }}_fuzzer \
+          ./build/v8_libfuzzer_${{ matrix.fuzzer }} \
             -max_total_time=${{ inputs.max_time }} \
             -artifact_prefix=crashes/${{ matrix.fuzzer }}/ \
             -print_final_stats=1 \

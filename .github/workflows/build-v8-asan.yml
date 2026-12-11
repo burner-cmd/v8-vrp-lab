@@ -51,22 +51,63 @@ jobs:
           gclient sync -D --no-history
           df -h /
 
+      - name: Add libFuzzer targets
+        run: |
+          cd "$RUNNER_TEMP/v8"
+          mkdir -p test/fuzzer
+          echo "// stub source for libFuzzer executables" > test/fuzzer/vrp_libfuzzer_stub.cc
+          cat >> BUILD.gn <<'GN'
+
+          # ---- appended by v8-vrp-lab CI ----
+          config("libfuzzer_link_config") {
+            cflags = [ "-fsanitize=fuzzer-no-link" ]
+            ldflags = [ "-fsanitize=fuzzer" ]
+          }
+
+          template("vrp_libfuzzer_target") {
+            v8_executable("v8_libfuzzer_${target_name}") {
+              testonly = true
+              sources = [ "test/fuzzer/vrp_libfuzzer_stub.cc" ]
+              deps = [
+                ":${target_name}",
+                ":fuzzer_support",
+              ]
+              configs = [
+                ":external_config",
+                ":libfuzzer_link_config",
+              ]
+            }
+          }
+
+          vrp_libfuzzer_target("json_fuzzer")
+          vrp_libfuzzer_target("regexp_fuzzer")
+          vrp_libfuzzer_target("parser_fuzzer")
+          if (v8_enable_webassembly && v8_wasm_random_fuzzers) {
+            vrp_libfuzzer_target("wasm_compile_fuzzer")
+            vrp_libfuzzer_target("wasm_code_fuzzer")
+          }
+          GN
+
       - name: Configure (gn)
         run: |
           cd "$RUNNER_TEMP/v8"
-          gn gen out/asan --args="is_debug=false dcheck_always_on=true is_asan=true symbol_level=1 v8_enable_sandbox=true use_libfuzzer=true v8_enable_object_print=true ${EXTRA_GN_ARGS}"
-          gn args out/asan --list | head -50
+          gn gen out/asan --args="is_debug=false dcheck_always_on=true is_asan=true symbol_level=1 v8_enable_sandbox=true v8_enable_object_print=true ${EXTRA_GN_ARGS}"
+          gn args out/asan --list | head -40
 
       - name: Build d8 + fuzzers
         run: |
           cd "$RUNNER_TEMP/v8"
-          autoninja -C out/asan d8 v8_simple_json_fuzzer v8_simple_regexp_fuzzer v8_simple_wasm_compile_fuzzer v8_simple_wasm_code_fuzzer
+          TARGETS="d8 v8_libfuzzer_json v8_libfuzzer_regexp v8_libfuzzer_parser"
+          if gn args out/asan --list 2>/dev/null | grep -q v8_wasm_random_fuzzers; then
+            TARGETS="$TARGETS v8_libfuzzer_wasm_compile v8_libfuzzer_wasm_code"
+          fi
+          autoninja -C out/asan $TARGETS
 
       - name: Package build
         run: |
           cd "$RUNNER_TEMP/v8/out/asan"
           FILES="d8 icudtl.dat snapshot_blob.bin v8_build_config.json"
-          for f in v8_simple_*_fuzzer; do [ -f "$f" ] && FILES="$FILES $f"; done
+          for f in v8_libfuzzer_*; do [ -f "$f" ] && FILES="$FILES $f"; done
           tar -czf "$RUNNER_TEMP/v8-asan.tar.gz" $FILES
           ls -lh "$RUNNER_TEMP/v8-asan.tar.gz"
           sha256sum "$RUNNER_TEMP/v8-asan.tar.gz"
